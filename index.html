@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>恐竜タイミングゲーム</title>
+<style>
+body{
+  margin:0;
+  font-family:sans-serif;
+  text-align:center;
+  background:#e0f7fa;
+  overflow:hidden;
+}
+
+/* UI */
+#score,#time,#best{font-size:22px;}
+#stats{display:inline-block;text-align:left;margin:8px auto 0;}
+.statRow{display:flex;gap:10px;justify-content:flex-start;}
+.statLabel{display:inline-block;width:7.5em;}
+#comment{font-size:22px;min-height:40px;}
+#gameBtn{
+  width:80vw;height:35vh;
+  font-size:42px;
+  border-radius:20px;border:none;color:white;
+}
+
+/* 地面 */
+#ground{
+  position:fixed;bottom:0;left:0;
+  width:200%;height:60px;
+  background:repeating-linear-gradient(
+    45deg,#8bc34a,#8bc34a 20px,#7cb342 20px,#7cb342 40px
+  );
+  animation:groundMove 3s linear infinite;
+}
+@keyframes groundMove{
+  from{transform:translateX(0)}
+  to{transform:translateX(-50%)}
+}
+
+/* 恐竜 */
+#dinoWrap{position:relative;height:140px;overflow:hidden;}
+#dinoMover{
+  position:absolute;bottom:0;left:-120px;
+  width:120px;
+  animation:walk 8s linear infinite;
+}
+#dino{
+  width:100%;display:block;
+  transform-origin:center bottom;
+  animation:step 0.45s ease-in-out infinite;
+}
+@keyframes walk{
+  0%{left:-120px;transform:scaleX(1)}
+  49%{left:calc(100vw - 120px);transform:scaleX(1)}
+  50%{left:calc(100vw - 120px);transform:scaleX(-1)}
+  99%{left:-120px;transform:scaleX(-1)}
+  100%{left:-120px;transform:scaleX(1)}
+}
+@keyframes step{
+  0%,100%{translate:0 0}
+  50%{translate:0 -6px}
+}
+
+/* 成長 */
+.grow1{scale:1}
+.grow2{scale:1.2}
+.grow3{scale:1.4}
+.grow4{scale:1.6}
+
+/* 転ぶ */
+.fall{
+  transform-origin:center bottom;
+  animation:step 0.45s ease-in-out infinite,fall 0.75s ease-in-out;
+}
+@keyframes fall{
+  0%{transform:translateY(0) rotate(0deg)}
+  30%{transform:translateY(-4px) rotate(12deg)}
+  65%{transform:translateY(10px) rotate(82deg)}
+  100%{transform:translateY(0) rotate(0deg)}
+}
+
+/* 火 */
+.fire{filter:drop-shadow(0 0 15px orange)}
+#flame{
+  position:fixed;
+  opacity:0;
+  pointer-events:none;
+  font-size:34px;
+  transform-origin:left center;
+  filter:drop-shadow(0 0 10px #ff6f00);
+  z-index:20;
+}
+#flame.breath{animation:breath 0.55s ease-out forwards}
+#stone{
+  position:fixed;
+  opacity:0;
+  pointer-events:none;
+  font-size:28px;
+  z-index:21;
+}
+#stone.trip{animation:tripStone 0.8s ease-out forwards}
+.stunned{animation-play-state:paused !important;}
+@keyframes tripStone{
+  0%{opacity:0;transform:translateY(16px) scale(0.2) rotate(0deg)}
+  20%{opacity:1;transform:translateY(0) scale(1) rotate(-12deg)}
+  55%{opacity:1;transform:translateY(-3px) scale(1.02) rotate(8deg)}
+  100%{opacity:0;transform:translateY(10px) scale(0.9) rotate(18deg)}
+}
+@keyframes breath{
+  0%{opacity:0;transform:translateX(0) scale(0.5)}
+  15%{opacity:1;transform:translateX(0) scale(1)}
+  100%{opacity:0;transform:translateX(70px) scale(1.9)}
+}
+
+/* ゴール */
+.goal{animation:goalJump 1.5s forwards}
+@keyframes goalJump{
+  to{transform:translateY(-150vh) scale(1.6)}
+}
+
+/* 派手演出 */
+.flash{animation:flash 0.5s infinite}
+@keyframes flash{
+  0%{background:#fff3cd}
+  50%{background:#ffe082}
+  100%{background:#fff3cd}
+}
+.quake{animation:quake 0.2s infinite}
+@keyframes quake{
+  0%{transform:translate(0,0)}
+  25%{transform:translate(-5px,5px)}
+  50%{transform:translate(5px,-5px)}
+  75%{transform:translate(-5px,-5px)}
+  100%{transform:translate(0,0)}
+}
+
+/* 紙吹雪 */
+.confetti{
+  position:fixed;
+  width:10px;height:14px;
+  top:-10vh;
+  border-radius:3px;
+  animation:
+    swayConfetti var(--dur,4s) ease-in-out forwards,
+    spinConfetti var(--spin,0.8s) linear infinite;
+}
+@keyframes swayConfetti{
+  0%{transform:translate(0,-10vh);opacity:0}
+  10%{opacity:1}
+  25%{transform:translate(calc(var(--drift,30px) * 1),25vh)}
+  50%{transform:translate(calc(var(--drift,30px) * -0.8),55vh)}
+  75%{transform:translate(calc(var(--drift,30px) * 0.6),82vh)}
+  100%{transform:translate(calc(var(--drift,30px) * -0.4),112vh);opacity:0}
+}
+@keyframes spinConfetti{
+  to{rotate:360deg}
+}
+
+#opening{
+  position:fixed;inset:0;z-index:40;
+  background:linear-gradient(180deg,#d5f5ff,#b2ebf2 60%,#9ccc65);
+  display:flex;align-items:center;justify-content:center;
+}
+#openingCard{
+  background:rgba(255,255,255,0.9);
+  border-radius:18px;padding:24px 22px;
+  box-shadow:0 8px 24px rgba(0,0,0,.15);
+}
+#opening.hide{display:none;}
+
+</style>
+
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#e0f7fa">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+
+<div id="opening">
+  <div id="openingCard">
+    <h2>🦖 恐竜タイミングゲーム</h2>
+    <p>タイミングよくPUSHしてスコアを伸ばそう！</p>
+    <button onclick="beginOpening()">ゲームをはじめる</button>
+  </div>
+</div>
+
+<h1>🦖 恐竜タイミングゲーム</h1>
+
+難易度：
+<select id="difficulty">
+  <option value="hard">上</option>
+  <option value="mid">中</option>
+  <option value="easy">下</option>
+</select>
+
+<button onclick="startGame()">スタート</button>
+
+<div id="stats">
+  <div id="time" class="statRow"><span class="statLabel">残り時間：</span><span>60</span></div>
+  <div id="score" class="statRow"><span class="statLabel">スコア：</span><span>0</span></div>
+  <div id="best" class="statRow"><span class="statLabel">最高スコア：</span><span>0</span></div>
+</div>
+
+<div id="dinoWrap">
+<div id="dinoMover">
+<img id="dino"
+src="data:image/svg+xml;utf8,
+<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 160 120'>
+<ellipse cx='72' cy='70' rx='54' ry='30' fill='%234caf50'/>
+<ellipse cx='116' cy='48' rx='28' ry='22' fill='%234caf50'/>
+<circle cx='126' cy='42' r='3.5' fill='%23000'/>
+<path d='M131 53 Q124 58 116 55' stroke='%23000' stroke-width='2.5' fill='none' stroke-linecap='round'/>
+<path d='M26 65 L7 50 L21 73 Z' fill='%2343a047'/>
+<rect x='46' y='88' width='12' height='24' rx='3' fill='%23388e3c'/>
+<rect x='78' y='86' width='12' height='26' rx='3' fill='%23388e3c'/>
+<rect x='60' y='64' width='10' height='16' rx='3' fill='%23388e3c'/>
+<path d='M88 24 L96 10 L102 24 Z' fill='%2343a047'/>
+<path d='M104 22 L111 9 L117 22 Z' fill='%2343a047'/>
+</svg>">
+</div>
+</div>
+
+<div id="comment"></div>
+<div id="flame">🔥</div>
+<div id="stone">🪨</div>
+<button id="gameBtn" disabled>START</button>
+<div id="ground"></div>
+
+<script>
+let score=0,time=60,currentColor="red",lastWasGreen=false;
+let colorTimer,timeTimer;
+let audioCtx,bgmTimer,phrase=0;
+
+const bestEl=document.getElementById("best");
+let bestScore=localStorage.getItem("bestScore")||0;
+bestEl.innerHTML=`<span class="statLabel">最高スコア：</span><span>${bestScore}</span>`;
+
+const comments=[
+"まだまだ！","これから！","いい感じ！","ガンガンいくよ！",
+"集中！","ノってきた！","恐竜大興奮！","最高！"
+];
+const endComments=[
+"まだまだだね！","おしい！次はがんばろう！",
+"だいぶ慣れてきたね！","いい調子！",
+"すごい！","プロ級！","伝説級！","恐竜マスター！！🔥"
+];
+
+function beginOpening(){
+  document.getElementById("opening").classList.add("hide");
+}
+
+function startGame(){
+  if(document.fullscreenEnabled && !document.fullscreenElement){
+    document.documentElement.requestFullscreen().catch(()=>{});
+  }
+  score=0;time=60;
+  document.getElementById("comment").textContent="";
+  document.getElementById("gameBtn").disabled=false;
+  startBgm();
+  syncDinoSpeed();
+  nextColor();
+  timeTimer=setInterval(()=>{
+    time--;
+    document.getElementById("time").innerHTML=`<span class="statLabel">残り時間：</span><span>${time}</span>`;
+    if(time<=0) endGame();
+  },1000);
+}
+
+function speed(){
+  return Math.max(1600-Math.floor(score/10)*150,600);
+}
+
+function syncDinoSpeed(){
+  const mover=document.getElementById("dinoMover");
+  const dino=document.getElementById("dino");
+  if(!mover || !dino) return;
+  const pace=speed();
+  const walkMs=Math.max(2600,Math.round(pace*4.8));
+  const stepMs=Math.max(240,Math.round(pace*0.55));
+  mover.style.animationDuration=`${walkMs}ms`;
+  dino.style.animationDuration=dino.classList.contains("fall")
+    ? `${stepMs}ms,0.75s`
+    : `${stepMs}ms`;
+}
+
+function nextColor(){
+  clearTimeout(colorTimer);
+  if(lastWasGreen){currentColor="yellow";lastWasGreen=false;}
+  else{
+    let r=Math.random();
+    if(r<0.15){currentColor="green";lastWasGreen=true;}
+    else if(r<0.45) currentColor="red";
+    else currentColor="blue";
+  }
+  setBtn();
+  syncDinoSpeed();
+  colorTimer=setTimeout(nextColor,speed());
+}
+
+function setBtn(){
+  const b=document.getElementById("gameBtn");
+  b.textContent=currentColor==="green"?"！？":"PUSH";
+  b.style.background=currentColor;
+}
+
+document.getElementById("gameBtn").onclick=()=>{
+  const dino=document.getElementById("dino");
+
+  if(currentColor==="red") score+=2;
+  if(currentColor==="blue") score+=1;
+
+  if(currentColor==="yellow"){
+    playBoo();
+    tripOnStone();
+    dino.classList.add("fall");
+    syncDinoSpeed();
+    setTimeout(()=>{
+      dino.classList.remove("fall");
+      syncDinoSpeed();
+    },760);
+    const d=document.getElementById("difficulty").value;
+    if(d==="hard") score=0;
+    if(d==="mid") score=Math.max(0,score-5);
+    if(d==="easy") score=Math.max(0,score-1);
+  }
+
+  if(score%20===0 && score>0){
+    dino.classList.add("fire");
+    breatheFire();
+    document.getElementById("comment").textContent=
+      "🦖「"+comments[Math.floor(Math.random()*comments.length)]+"」";
+    setTimeout(()=>dino.classList.remove("fire"),320);
+  }
+
+  growDino();
+  syncDinoSpeed();
+  document.getElementById("score").innerHTML=`<span class="statLabel">スコア：</span><span>${score}</span>`;
+};
+
+function growDino(){
+  const d=document.getElementById("dino");
+  d.classList.remove("grow1","grow2","grow3","grow4");
+  if(score<30) d.classList.add("grow1");
+  else if(score<60) d.classList.add("grow2");
+  else if(score<100) d.classList.add("grow3");
+  else d.classList.add("grow4");
+}
+
+function startBgm(){
+  const AC=window.AudioContext||window.webkitAudioContext;
+  if(!AC) return;
+  if(!audioCtx || audioCtx.state==="closed") audioCtx=new AC();
+  if(audioCtx.state==="suspended") audioCtx.resume();
+  playPhrase();
+  clearInterval(bgmTimer);
+  bgmTimer=setInterval(playPhrase,2000);
+}
+function playPhrase(){
+  if(!audioCtx) return;
+  const a=[440,523,659],b=[392,494,587];
+  (phrase++%2?a:b).forEach((f,i)=>{
+    let o=audioCtx.createOscillator();
+    o.frequency.value=f;o.connect(audioCtx.destination);
+    o.start(audioCtx.currentTime+i*0.2);
+    o.stop(audioCtx.currentTime+i*0.2+0.15);
+  });
+}
+function playBoo(){
+  if(!audioCtx) return;
+  let o=audioCtx.createOscillator();
+  o.frequency.value=120;o.connect(audioCtx.destination);
+  o.start();o.stop(audioCtx.currentTime+0.3);
+}
+
+function breatheFire(){
+  const dino=document.getElementById("dino");
+  const mover=document.getElementById("dinoMover");
+  const flame=document.getElementById("flame");
+  if(!dino || !mover || !flame) return;
+  const rect=dino.getBoundingClientRect();
+  const facingLeft=getComputedStyle(mover).transform.includes("-1");
+
+  flame.style.left=(facingLeft?rect.left+10:rect.right-20)+"px";
+  flame.style.top=(rect.top+32)+"px";
+  flame.textContent=facingLeft?"💨🔥":"🔥💨";
+  flame.classList.remove("breath");
+  void flame.offsetWidth;
+  flame.classList.add("breath");
+}
+
+function tripOnStone(){
+  const dino=document.getElementById("dino");
+  const mover=document.getElementById("dinoMover");
+  const stone=document.getElementById("stone");
+  if(!dino || !mover || !stone) return;
+  const rect=dino.getBoundingClientRect();
+
+  stone.style.left=(rect.left+32)+"px";
+  stone.style.top=(rect.bottom-28)+"px";
+  stone.classList.remove("trip");
+  void stone.offsetWidth;
+  stone.classList.add("trip");
+
+  mover.classList.add("stunned");
+  dino.classList.add("stunned");
+  setTimeout(()=>{
+    mover.classList.remove("stunned");
+    dino.classList.remove("stunned");
+    syncDinoSpeed();
+  },1000);
+}
+
+function confetti(){
+  for(let i=0;i<80;i++){
+    let c=document.createElement("div");
+    c.className="confetti";
+    c.style.left=Math.random()*100+"vw";
+    c.style.background=`hsl(${Math.random()*360},100%,50%)`;
+    c.style.setProperty("--drift",`${20+Math.random()*80}px`);
+    c.style.setProperty("--dur",`${3+Math.random()*2.8}s`);
+    c.style.setProperty("--spin",`${0.4+Math.random()*0.9}s`);
+    document.body.appendChild(c);
+    setTimeout(()=>c.remove(),6200);
+  }
+}
+
+function endGame(){
+  clearInterval(timeTimer);
+  clearTimeout(colorTimer);
+  clearInterval(bgmTimer);
+  document.getElementById("gameBtn").disabled=true;
+
+  if(score>bestScore){
+    bestScore=score;
+    localStorage.setItem("bestScore",score);
+    bestEl.innerHTML=`<span class="statLabel">最高スコア：</span><span>${bestScore}</span>`;
+  }
+
+  document.getElementById("dino").classList.add("goal");
+
+  if(score>=100 && score<150){
+    confetti();document.body.classList.add("flash");
+  }
+  if(score>=150){
+    confetti();confetti();
+    document.body.classList.add("flash","quake");
+  }
+
+  setTimeout(()=>{
+    let r=Math.min(Math.floor(score/20),endComments.length-1);
+    document.getElementById("comment").textContent=
+      "🦖「"+endComments[r]+"」";
+  },1500);
+}
+</script>
+
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('/sw.js').catch(console.error);
+      });
+    }
+  </script>
+</body>
+</html>
